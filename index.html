@@ -298,9 +298,15 @@ main {
   font-weight: 700;
 }
 
-.recently-added-heading {
+.recently-added-heading,
+.trending-heading {
   color: var(--text);
   font-size: 20px;
+  font-weight: 800;
+}
+
+.trending-heading {
+  text-shadow: 0 1px 12px rgba(229, 9, 20, .22);
 }
 
 .recently-added-heading::after {
@@ -374,6 +380,17 @@ main {
 .movie-card:hover {
   transform: scale(1.06);
 }
+
+/* One-card carousel movement feedback */
+@keyframes posterBump {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-9px) scale(1.045); }
+  100% { transform: translateY(0) scale(1); }
+}
+.movie-card.poster-bump {
+  animation: posterBump .42s ease;
+}
+
 
 .poster {
   height: 245px;
@@ -1139,7 +1156,7 @@ main { padding: 12px 0 65px; }
 .category-title,.row-heading { padding-left: clamp(18px,4.5vw,68px); padding-right: clamp(18px,4.5vw,68px); }
 .category-title { font-size: clamp(21px,2.2vw,28px); font-weight: 760; letter-spacing: -.7px; }
 .row-heading { color: var(--muted); font-size: 16px; font-weight: 650; }
-.recently-added-heading { color: var(--text); }
+.recently-added-heading, .trending-heading { color: var(--text); }
 .recently-added-heading::after { border-radius: 999px; background: var(--accent); padding: 4px 8px; }
 .movie-row { padding-left: clamp(18px,4.5vw,68px); padding-right: clamp(18px,4.5vw,68px); gap: 16px; }
 .movie-card { flex-basis: clamp(135px,13vw,190px); }
@@ -1200,7 +1217,7 @@ body.light .nav-link:hover,body.light .nav-link.active { color: #17181d; backgro
 body.light .search { background: rgba(255,255,255,.88); color: #17181d; border-color: rgba(25,28,38,.12); }
 body.light .theme-btn { background: #fff; color: #20222a; border-color: rgba(25,28,38,.1); }
 body.light .hero { background-color: #d8dce5; }
-body.light .category-title,body.light .recently-added-heading,body.light .movie-title,body.light .row-heading { color: var(--text); }
+body.light .category-title,body.light .recently-added-heading,body.light .trending-heading,body.light .movie-title,body.light .row-heading { color: var(--text); }
 body.light .poster { background: #e1e3e9; }
 body.light .premium-box { background: #f8f9fc; border-color: rgba(20,25,35,.12); }
 body.light .premium-hero::before { background: linear-gradient(90deg,rgba(0,0,0,.86),rgba(0,0,0,.48) 55%,rgba(0,0,0,.12)),linear-gradient(0deg,#f8f9fc 0%,transparent 75%); }
@@ -1584,16 +1601,40 @@ function normalizeCategory(value) {
   return String(value || "Other").trim() || "Other";
 }
 
-// DISPLAY TITLE
+// VIDEO FILENAME TAGS
+// [TRENDING] is a catalogue tag only. The original Drive filename/id is
+// preserved for playback; the tag is removed from visible titles and matching.
+function getVideoFileName(movie) {
+  if (!movie) return "";
+  return String(
+    movie.fileName || movie.filename || movie.originalName || movie.title || ""
+  );
+}
 
+function isTrendingMovie(movie) {
+  if (!movie) return false;
+  // Apps Script versions may expose the Drive filename under different keys.
+  // Check every available filename/title field rather than relying on one key.
+  return [movie.fileName, movie.filename, movie.originalName, movie.title]
+    .some(value => /\[TRENDING\]/i.test(String(value || "")));
+}
+
+function removeCatalogueTags(value) {
+  return String(value || "")
+    .replace(/\[TRENDING\]/ig, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// DISPLAY TITLE
 function getDisplayTitle(movie) {
-  return String(movie.title || "Untitled");
+  return removeCatalogueTags(movie && movie.title || "Untitled") || "Untitled";
 }
 
 // POSTER MATCHING
 
 function cleanSeriesName(title) {
-  return String(title || "")
+  return removeCatalogueTags(title || "")
     .replace(/\.(mp4|mkv|avi|mov|webm|m4v)$/i, "")
     .replace(/[\s._-]+S\d{1,2}[\s._-]*/i, " ")
     .replace(/[\s._-]*(episode|ep)[\s._-]*\d+.*$/i, "")
@@ -1661,12 +1702,49 @@ function getSeasonPoster(movie) {
     "";
 }
 
+// Move exactly one poster per arrow click and briefly animate that poster.
+function moveCarouselOnePoster(row, direction) {
+  if (!row) return;
+
+  const cards = [...row.querySelectorAll(".movie-card")];
+  if (!cards.length) return;
+
+  const currentLeft = row.scrollLeft;
+  let targetIndex;
+
+  if (direction > 0) {
+    targetIndex = cards.findIndex(card =>
+      card.offsetLeft > currentLeft + 2
+    );
+    if (targetIndex < 0) return;
+  } else {
+    const visibleIndex = cards.findIndex(card =>
+      card.offsetLeft >= currentLeft - 2
+    );
+    targetIndex = visibleIndex <= 0
+      ? 0
+      : visibleIndex - 1;
+    if (targetIndex === 0 && currentLeft <= 2) return;
+  }
+
+  const target = cards[targetIndex];
+  row.scrollTo({ left: target.offsetLeft - row.offsetLeft, behavior: "smooth" });
+
+  target.classList.remove("poster-bump");
+  void target.offsetWidth;
+  target.classList.add("poster-bump");
+  target.addEventListener("animationend", () => {
+    target.classList.remove("poster-bump");
+  }, { once: true });
+}
+
 // CATALOGUE
 
 function renderCatalogue(movies) {
   const catalogue = document.getElementById("catalogue");
   catalogue.innerHTML = "";
 
+  const sourceMovies = Array.isArray(movies) ? movies : [];
   const query = document.getElementById("searchBox").value.trim().toLowerCase();
   let visibleMovies = (movies || []).filter(movie =>
     String(movie.title || "").toLowerCase().includes(query)
@@ -1708,6 +1786,8 @@ function renderCatalogue(movies) {
     rowHeading.className = "row-heading";
     if (label === "Recently Added") {
       rowHeading.classList.add("recently-added-heading");
+    } else if (label === "Trending Now") {
+      rowHeading.classList.add("trending-heading");
     }
     rowHeading.textContent = label;
 
@@ -1729,10 +1809,7 @@ function renderCatalogue(movies) {
 
     leftArrow.addEventListener("click", event => {
       event.preventDefault();
-      row.scrollBy({
-        left: -Math.max(220, row.clientWidth * .8),
-        behavior: "smooth"
-      });
+      moveCarouselOnePoster(row, -1);
     });
 
     const rightArrow = document.createElement("button");
@@ -1743,10 +1820,7 @@ function renderCatalogue(movies) {
 
     rightArrow.addEventListener("click", event => {
       event.preventDefault();
-      row.scrollBy({
-        left: Math.max(220, row.clientWidth * .8),
-        behavior: "smooth"
-      });
+      moveCarouselOnePoster(row, 1);
     });
 
     rowShell.append(leftArrow, row, rightArrow);
@@ -1762,6 +1836,15 @@ function renderCatalogue(movies) {
     .slice(0, 34);
 
   if (activeCategory === "Home" && !query) {
+    // Only videos whose actual video filename contains [TRENDING] appear here.
+    // The same records remain in their normal category rows below.
+    const trendingMovies = sourceMovies
+      .filter(isTrendingMovie)
+      .slice(0, 15);
+
+    const trendingRow = createMovieRow(trendingMovies, "Trending Now");
+    if (trendingRow) catalogue.appendChild(trendingRow);
+
     const recentlyAddedRow = createMovieRow(recentlyAdded, "Recently Added");
     if (recentlyAddedRow) catalogue.appendChild(recentlyAddedRow);
   }
@@ -1872,7 +1955,7 @@ function createMovieCard(movie, categoryMovies = [movie], index = 0) {
 const HERO_SLIDE_DURATION = 6000;
 
 function normalizeHeroName(name) {
-  return String(name || "")
+  return removeCatalogueTags(name || "")
     .replace(/\.(jpg|jpeg|png|webp|gif|bmp)$/i, "")
     .replace(/\.(mp4|mkv|avi|mov|webm|m4v)$/i, "")
     .replace(/\b(480p|720p|1080p|2160p|4k|8k|hevc|h264|h265|web.?dl|webrip|bluray|hdr|x264|x265)\b/gi, " ")
@@ -2270,7 +2353,7 @@ function updateMyListButton(movie) {
 
 document.getElementById("myListButton")
   .addEventListener("click", () => {
-    const movie = selectionMovies[selectionIndex];
+    const movie = getSelectedPlaybackItem();
     if (!movie || !movie.id) return;
 
     const list = getMyList();
