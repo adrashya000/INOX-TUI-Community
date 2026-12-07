@@ -1767,9 +1767,22 @@ function renderCatalogue(movies) {
   }
 
   categories.forEach(category => {
-    const categoryMovies = category === "Favourite"
-      ? movies
-      : movies.filter(movie => normalizeCategory(movie.category) === category);
+    // Home page rows: newest Google Drive uploads first.
+    // Full category pages (Movies / Web Series / Animation): alphabetical A-Z.
+    const categoryMovies = (category === "Favourite"
+      ? [...movies]
+      : movies.filter(movie => normalizeCategory(movie.category) === category)
+    ).sort((a, b) => {
+      if (activeCategory === "Home") {
+        return (Number(b.createdTime) || 0) - (Number(a.createdTime) || 0);
+      }
+
+      return getDisplayTitle(a).localeCompare(
+        getDisplayTitle(b),
+        undefined,
+        { numeric: true, sensitivity: "base" }
+      );
+    });
 
     if (!categoryMovies.length) return;
 
