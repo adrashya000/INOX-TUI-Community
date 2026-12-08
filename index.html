@@ -228,6 +228,48 @@ body.light .nav-link.active { color: #111; }
   cursor: not-allowed;
 }
 
+/* Hero slide bullet navigation */
+.hero-pagination {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  max-width: calc(100% - 36px);
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(0,0,0,.28);
+  pointer-events: auto;
+}
+.hero-pagination button {
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255,255,255,.62);
+  cursor: pointer;
+  transition: width .22s ease, background .22s ease, transform .22s ease;
+}
+.hero-pagination button[aria-current="true"] {
+  width: 25px;
+  background: #fff;
+}
+.hero-pagination button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+@media (max-width: 600px) {
+  .hero-pagination { bottom: 12px; gap: 7px; padding: 7px 10px; }
+  .hero-pagination button { width: 7px; height: 7px; min-width: 7px; }
+  .hero-pagination button[aria-current="true"] { width: 20px; }
+}
+
 /* CATALOGUE */
 
 /* CATEGORY PAGE: show every title together in a poster grid (no horizontal row) */
@@ -1266,17 +1308,11 @@ body.light .season-select { color-scheme: light; }
   *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
 
-/* Keep the hero movie title readable in both colour themes */
-#heroTitle {
-  color: #ffffff !important;
-  text-shadow: 0 3px 14px rgba(0, 0, 0, .98), 0 1px 3px rgba(0, 0, 0, .95);
-  position: relative;
-  z-index: 4;
-}
-body.light #heroTitle {
-  color: #ffffff !important;
-  text-shadow: 0 3px 14px rgba(0, 0, 0, .98), 0 1px 3px rgba(0, 0, 0, .95);
-}
+/* Hero artwork is the main clickable watch area; keep the title hidden. */
+#heroTitle { display: none !important; }
+#hero { cursor: pointer; }
+#hero::before, #heroBackdrop { pointer-events: none; }
+#hero:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 
 </style>
 </head>
@@ -1306,7 +1342,7 @@ body.light #heroTitle {
 
 <!-- HERO SECTION -->
 
-<section class="hero" id="hero">
+<section class="hero" id="hero" role="button" tabindex="0" aria-label="Play featured video">
   <div class="hero-backdrop" id="heroBackdrop"></div>
 
   <div class="hero-poster-wrap">
@@ -1321,6 +1357,7 @@ body.light #heroTitle {
       ▶ WATCH NOW
     </button>
   </div>
+  <div class="hero-pagination" id="heroPagination" aria-label="Choose featured slide"></div>
 </section>
 
 <main>
@@ -2026,6 +2063,39 @@ function findHeroMovie(image) {
   return bestMovie;
 }
 
+function renderHeroPagination() {
+  const pagination = document.getElementById("heroPagination");
+  if (!pagination) return;
+
+  pagination.innerHTML = "";
+  if (heroImages.length <= 1) {
+    pagination.style.display = "none";
+    return;
+  }
+
+  pagination.style.display = "flex";
+  heroImages.forEach((image, index) => {
+    const bullet = document.createElement("button");
+    bullet.type = "button";
+    bullet.setAttribute("aria-label", `Show featured slide ${index + 1}`);
+    bullet.setAttribute("aria-current", index === heroIndex ? "true" : "false");
+    bullet.title = `Slide ${index + 1}`;
+    bullet.addEventListener("click", function(event) {
+      event.stopPropagation();
+      showHeroSlide(index);
+    });
+    pagination.appendChild(bullet);
+  });
+}
+
+function updateHeroPagination() {
+  const pagination = document.getElementById("heroPagination");
+  if (!pagination) return;
+  pagination.querySelectorAll("button").forEach((bullet, index) => {
+    bullet.setAttribute("aria-current", index === heroIndex ? "true" : "false");
+  });
+}
+
 function startHeroSlideshow() {
   if (heroTimer) {
     clearInterval(heroTimer);
@@ -2045,6 +2115,7 @@ function startHeroSlideshow() {
   const watchButton = document.getElementById("heroWatchBtn");
 
   watchButton.style.display = "none";
+  renderHeroPagination();
 
   if (!heroImages.length) {
     heroTitle.textContent = "ADRASHYA INOX";
@@ -2079,6 +2150,7 @@ function showHeroSlide(index) {
   if (!heroImages.length) return;
 
   heroIndex = (index + heroImages.length) % heroImages.length;
+  updateHeroPagination();
 
   const image = heroImages[heroIndex];
 
@@ -2154,10 +2226,29 @@ function showHeroSlide(index) {
   }
 }
 
+// Clicking anywhere on the hero artwork plays its matched video.
+// The Watch Now button remains available and uses the same playback action.
+const heroSection = document.getElementById("hero");
+heroSection.addEventListener("click", function(event) {
+  if (event.target.closest("#heroWatchBtn")) return;
+  if (currentHeroMovie) {
+    playMovie(currentHeroMovie);
+  }
+});
+
+heroSection.addEventListener("keydown", function(event) {
+  if ((event.key === "Enter" || event.key === " ") &&
+      !event.target.closest("#heroWatchBtn")) {
+    event.preventDefault();
+    if (currentHeroMovie) playMovie(currentHeroMovie);
+  }
+});
+
 // HERO WATCH NOW BUTTON
 
 document.getElementById("heroWatchBtn")
-  .addEventListener("click", function() {
+  .addEventListener("click", function(event) {
+    event.stopPropagation();
     if (currentHeroMovie) {
       playMovie(currentHeroMovie);
     }
