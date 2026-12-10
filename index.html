@@ -1177,7 +1177,7 @@ header {
 }
 .hero-watch-btn:hover,.premium-play:hover { background: #006bd6; }
 main { padding: 12px 0 65px; }
-.category-section { margin: 32px 0 42px; }
+.category-section { margin: 10px 0 18px; }
 .category-title,.row-heading { padding-left: clamp(18px,4.5vw,68px); padding-right: clamp(18px,4.5vw,68px); }
 .category-title { font-size: clamp(21px,2.2vw,28px); font-weight: 760; letter-spacing: -.7px; }
 .row-heading { color: var(--muted); font-size: 16px; font-weight: 650; }
@@ -1267,7 +1267,7 @@ body.light footer { border-color: var(--surface-border); color: var(--muted); }
   .hero-content { left: 18px; bottom: 22px; }
   .hero h1 { font-size: clamp(25px,7vw,36px); }
   .movie-card { flex-basis: 132px; }
-  .category-section { margin: 24px 0 30px; }
+  .category-section { margin: 8px 0 14px; }
   .category-page-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 13px; }
   .premium-hero { min-height: 0; padding: 65px 20px 24px; background-position: center; }
   .premium-content { align-items: flex-end; gap: 15px; }
@@ -1741,12 +1741,15 @@ function renderCatalogue(movies) {
     const rowBlock = document.createElement("div");
     rowBlock.className = "category-row-block";
 
-    const rowHeading = document.createElement("h3");
-    rowHeading.className = "row-heading";
-    if (label === "Recently Added") {
-      rowHeading.classList.add("recently-added-heading");
+    let rowHeading = null;
+    if (label) {
+      rowHeading = document.createElement("h3");
+      rowHeading.className = "row-heading";
+      if (label === "Recently Added") {
+        rowHeading.classList.add("recently-added-heading");
+      }
+      rowHeading.textContent = label;
     }
-    rowHeading.textContent = label;
 
     const rowShell = document.createElement("div");
     rowShell.className = "row-shell";
@@ -1787,7 +1790,8 @@ function renderCatalogue(movies) {
     });
 
     rowShell.append(leftArrow, row, rightArrow);
-    rowBlock.append(rowHeading, rowShell);
+    if (rowHeading) rowBlock.appendChild(rowHeading);
+    rowBlock.appendChild(rowShell);
 
     return rowBlock;
   }
@@ -1847,7 +1851,7 @@ function renderCatalogue(movies) {
       });
       section.appendChild(grid);
     } else {
-      const allRow = createMovieRow(categoryMovies, rowLabel);
+      const allRow = createMovieRow(categoryMovies, "");
       if (allRow) section.appendChild(allRow);
     }
 
